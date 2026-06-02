@@ -1,0 +1,117 @@
+function u = NURBSinverse(nrb, x, varargin)
+%% Definition of input and output parameters
+%=================================================================================================================%
+% NRBINVERSE: compute parametric point starting from physical point by inverting the NURBS map with a Newton scheme
+%
+% Calling Sequence:
+%
+%   u = nrbinverse (nrb, x)
+%   u = nrbinverse (nrb, x, options)
+%
+%    INPUT:
+%
+%      nrb     - NURBS object
+%      x       - physical point
+%      options - options in the FIELD/VALUE format. Possible choices:
+%        'u0'      : starting point in the parametric domain for Newton
+%                    (Default = .5 * ones (ndim, 1))
+%        'MaxIter' : maximum number of Newton iterations (Default = 10)
+%        'Display' : if true the some info are shown (Default = true)
+%        'TolX'    : tolerance for the step size in Newton iterations
+%                    (Default = 1e-8)
+%        'TolFun'  : tolerance for the residual in Newton iterations
+%                    (Default = 1e-8)
+%
+%    OUTPUT:
+%      u   - the parametric points corresponding to x
+%
+% Demo
+% nrb = NURBS4surf ([0 0], [1 0], [2 3], [5 4]);
+% p = NURBSEval (nrb, {.25 .75});
+% u = NURBSinverse (nrb, p, 'Display', false);
+% assert (norm (u - [.25; .75]) < 1e-8);
+%
+% Demo
+% nrb = NURBS4surf ([0 0], [1 0], [2 3], [5 4]);
+% nrb = NURBSdegelev (NURBSExtrude (nrb, [0 2 1]), [3 3 3]);
+% p = NURBSEval (nrb, {.25 .75 .05});
+% u = NURBSinverse (nrb, p, 'Display', false, 'TolX', 1e-12, 'TolFun', 1e-10);
+% assert (norm (u - [.25; .75; .05]) < 1e-8);
+%=================================================================================================================%
+%% main codes
+%-----------------------------------------------------------------------------------------------------------------%
+ndim = numel (nrb.number);
+%  % Default options
+%  persistent p;
+%  p = inputParser ();
+%  p.addParameter ('u0', .5*ones(ndim, 1), @(x) validateattributes (x, {'numeric'}, {'numel', ndim, '>=', 0, '<=', 1}));
+%  p.addParameter ('MaxIter', 10, @(x) validateattributes (x, {'numeric'}, {'scalar'}));
+%  p.addParameter ('Display', true, @(x) validateattributes (x, {'logical'}, {}));
+%  p.addParameter ('TolX', 1e-8, @(x) validateattributes (x, {'numeric'}, {'scalar'}));
+%  p.addParameter ('TolFun', 1e-8, @(x) validateattributes (x, {'numeric'}, {'scalar'}));
+%  p.parse (varargin{:});
+%  options = p.Results;
+% Default options
+options = struct ('u0'      , .5*ones (ndim, 1), ...
+    'MaxIter' , 10, ...
+    'Display' , true, ...
+    'TolX',     1e-8, ...
+    'TolFun',   1e-8);
+% Read the acceptable names
+optionNames = fieldnames (options);
+% Count arguments
+nargin = length (varargin);
+if (round (nargin/2) ~= nargin/2)
+    error ('NRBINVERSE needs propertyName/propertyValue pairs');
+end
+% Check options passed
+for pair = reshape (varargin, 2, [])
+    if any (strcmp (pair{1}, optionNames))
+        options.(pair{1}) = pair{2};
+    else
+        error('%s is not a recognized parameter name', pair{1});
+    end
+end
+% x as column vector
+x = x(:);
+% Define functions for Newton iteration
+f = @(U) NURBSEval (nrb, num2cell (U)) - x;
+jac = @(U) nrbjacobian (nrb, num2cell (U));
+% Newton cycle
+u_old = options.u0(:);
+if (iscell (nrb.knots))
+    first_knot = reshape (cellfun (@(x) x(1),nrb.knots), size(u_old));
+    last_knot = reshape (cellfun (@(x) x(end),nrb.knots), size(u_old));
+else
+    first_knot = nrb.knots(1);
+    last_knot = nrb.knots(end);
+end
+convergence = false;
+for iter = 1:options.MaxIter
+    u_new = u_old - jac (u_old) \ f (u_old);
+    % Check if the point is outside the parametric domain
+    u_new = max (u_new, first_knot);
+    u_new = min (u_new, last_knot);
+    % Error control
+    if (norm (u_new - u_old) < options.TolX && norm (f (u_new)) < options.TolFun)
+        if (options.Display)
+            fprintf ('Newton scheme converged in %i iteration.\n', iter);
+        end
+        convergence = true;
+        break;
+    end
+    u_old = u_new;
+end
+if (~convergence)
+    fprintf ('Newton scheme reached the maximum number of iterations (%i) without converging.\n', options.MaxIter);
+end
+u = u_new;
+%-----------------------------------------------------------------------------------------------------------------%
+end
+function jac = nrbjacobian (nrb, u)
+%-----------------------------------------------------------------------------------------------------------------%
+ders = NURBSDeriv (nrb);
+[~, jac] = NURBSDeval (nrb, ders, u);
+jac = [jac{:}];
+%-----------------------------------------------------------------------------------------------------------------%
+end

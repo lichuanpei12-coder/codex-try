@@ -1,0 +1,102 @@
+function der = NURBSeval_der_p(nrb, i, points)
+%% Definition of input and output parameters
+%=================================================================================================================%
+% NRBEVAL_DER_P: Compute the derivative of a NURBS object at a given point
+% with respect to the coordinates of the i-th control point.
+%
+% Calling Sequence:
+%
+%   der = nrbeval_der_p (crv, i, u);
+%   der = nrbeval_der_p (srf, i, p);
+%   der = nrbeval_der_p (srf, i, {u v});
+%   der = nrbeval_der_p (vol, i, p);
+%   der = nrbeval_der_p (vol, i, {u v w});
+%
+% INPUT:
+%
+%   crv	   - NURBS curve.
+%   srf	   - NURBS surface.
+%   vol	   - NURBS volume.
+%   i      - Index of the control point.
+%   u or p(1,:,:)  - parametric points along u direction
+%   v or p(2,:,:)  - parametric points along v direction
+%   w or p(3,:,:)  - parametric points along w direction
+%
+% OUTPUT:
+%
+%   der - Derivative.
+%          size(der) = numel(u) for curves
+%          or          numel(u)*numel(v) for surfaces
+%          or          numel(u)*numel(v)*numel(w) for volumes
+%
+% Demo 1
+% nrb =   NURBSkntins (NURBSCirc (1, [0 0], 0, pi/2), .5);
+% u = 0:.1:.9;
+% index = 1:nrb.number;
+% e = zeros (numel (u), numel (index), 1);
+% for jj = 1:numel (index)
+%     deltap = .1 * rand (3, 1);
+%     nrb2 = NURBSmodp (nrb, deltap, index(jj));
+%     der_ex = NURBSeval_der_p (nrb, index(jj), u);
+%     p2 = NURBSEval (nrb2, u);
+%     p1 = NURBSEval (nrb, u);
+%     der_fd = (p2 - p1) ./ deltap;
+%     e(:,jj) = sqrt (sum ((repmat (der_ex, 3, 1) - der_fd).^2, 1));
+% end
+% assert (max(e(:)) < 1.e-8);
+%
+% Demo 2
+% crv = NURBSline([1 0], [2 0]);
+% nrb = NURBSTransp (NURBSRevolve (crv, [], [0 0 1], pi/2));
+% new_knots = linspace (1/9, 8/9, 8);
+% nrb = NURBSkntins (nrb, {new_knots, new_knots});
+% u = 0:.1:.9;
+% v = u;
+% e = zeros (nrb.number(1) * nrb.number(2), numel (u), numel (v));
+% for index = 1:nrb.number(1) * nrb.number(2)
+%     deltap = .1 * rand (3, 1);
+%     nrb2 = NURBSmodp (nrb, deltap, index);
+%     der_ex = NURBSeval_der_p (nrb, index, {u v});
+%     p2 = NURBSEval (nrb2, {u v});
+%     p1 = NURBSEval (nrb, {u v});
+%     der_fd = (p2 - p1) ./ deltap;
+%     der_ex = reshape (repmat (der_ex, 3, 1), size(der_fd));
+%     e(index,:,:) = sqrt (sum ((der_ex - der_fd).^2, 1));
+% end
+% assert (max(e(:)) < 1.e-8)
+%
+% Demo 3
+% crv = NURBSline([1 0], [2 0]);
+% nrb = NURBSTransp (NURBSRevolve (crv, [], [0 0 1], pi/2));
+% nrb = NURBSExtrude (nrb, [0 0 1]);
+% u = 0:.1:.9;
+% v = u;
+% w = u;
+% e = zeros (nrb.number(1) * nrb.number(2) * nrb.number(3), numel(u), numel(v), numel(w));
+% for index = 1:nrb.number(1) * nrb.number(2) * nrb.number(3)
+%     deltap = .1 * rand (3, 1);
+%     nrb2 = NURBSmodp (nrb, deltap, index);
+%     der_ex = NURBSeval_der_p (nrb, index, {u v w});
+%     p2 = NURBSEval (nrb2, {u v w});
+%     p1 = NURBSEval (nrb, {u v w});
+%     der_fd = (p2 - p1) ./ deltap;
+%     der_ex = reshape (repmat (der_ex, 3, 1), size (der_fd));
+%     e(index,:,:,:) = sqrt (sum ((der_ex - der_fd).^2, 1));
+% end
+% assert (max (e(:)) < 1.e-8);
+%
+%=================================================================================================================%
+%% main codes
+%-----------------------------------------------------------------------------------------------------------------%
+[N, id] = NURBSBasisFunc(points, nrb);
+der = zeros (1, size(N, 1));
+for k = 1:numel (der)
+    [is, loc] = ismember (i, id(k,:)); % id is 1-based
+    if (is)
+        der(k) = N(k,loc);
+    else
+        der(k) = 0;
+    end
+end
+%-----------------------------------------------------------------------------------------------------------------%
+end
